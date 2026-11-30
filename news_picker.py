@@ -98,7 +98,7 @@ def fetch_fresh_headlines(max_age_hours=MAX_AGE_HOURS):
             pub_tag = item.find("pubDate")
             published = _parse_pubdate(pub_tag.get_text()) if pub_tag else None
             if published is None:
-                published = now  # date na mile to fresh maan lo
+                continue  # date nahi to taazgi pakki nahi, khabar skip
             if published < cutoff:
                 continue
 

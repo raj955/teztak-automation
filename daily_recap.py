@@ -74,6 +74,42 @@ SIRF JSON mein jawab do:
 """
 
 
+TEMPLATE_MIN_WORDS = 120
+
+TEMPLATE_QUERIES = [
+    "india news studio", "newspaper headlines", "city traffic india",
+    "parliament india", "stock market graph", "cricket stadium crowd",
+    "rain city street", "technology office", "government building",
+]
+
+
+def _template_data(stories, date_text):
+    """Gemini ke bina script: headline + publisher, saaf Hindi transitions ke saath."""
+    top = stories[:RECAP_STORIES]
+    parts = [
+        f"{len(top)} बड़ी खबरें, वो भी कुछ ही मिनटों में! नमस्कार दोस्तों, "
+        f"{date_text} की सबसे ज़रूरी खबरें यहाँ हैं। अंत तक ज़रूर देखिए, आखिरी खबर सबसे चौंकाने वाली है।"
+    ]
+    for i, s in enumerate(top, 1):
+        publisher = s["source"] or "एक भरोसेमंद न्यूज़ सोर्स"
+        parts.append(
+            f"खबर नंबर {i}. {s['title']}. यह खबर {publisher} ने दी है। "
+            "पूरी जानकारी के लिए स्रोत ज़रूर देखें।"
+        )
+    parts.append(
+        "तो ये थीं आज की बड़ी खबरें। आपको इनमें से सबसे बड़ी खबर कौन सी लगी? "
+        "कमेंट में ज़रूर बताइए, और कल की खबरों के लिए चैनल को सब्सक्राइब कर लीजिए।"
+    )
+    return {
+        "title": f"आज की {len(top)} बड़ी खबरें फटाफट | {date_text}",
+        "description": "आज की बड़ी खबरों का सार।",
+        "hashtags": ["#TezTak", "#NewsRecap", "#Hindi", "#News", "#Aaj"],
+        "full_script": " ".join(parts),
+        "pexels_queries": TEMPLATE_QUERIES[: RECAP_STORIES + 1],
+        "used_headlines": list(range(1, len(top) + 1)),
+    }
+
+
 def _sources_block(stories, used_indices):
     lines = []
     seen = set()
@@ -106,15 +142,21 @@ def build_recap(stories=None):
         return None
 
     date_text = _today_ist()
+    data = None
     try:
         data = _parse_json(generate(_build_prompt(stories, date_text)))
     except Exception as e:
-        print(f"❌ Recap script nahi bana: {e}")
-        return None
+        print(f"⚠️ Gemini script fail: {e}")
 
-    script_text = (data.get("full_script") or "").strip()
+    script_text = (data.get("full_script") or "").strip() if data else ""
+    if len((script_text or "").split()) < MIN_SCRIPT_WORDS:
+        # AI nahi chala to bina AI ke template script (asli headlines + publisher ke saath)
+        print("⚠️ Template fallback: headlines se bina AI ke script bana raha hoon")
+        data = _template_data(stories, date_text)
+        script_text = data["full_script"]
+
     word_count = len(script_text.split())
-    if word_count < MIN_SCRIPT_WORDS:
+    if word_count < TEMPLATE_MIN_WORDS:
         print(f"❌ Script bahut chhota hai ({word_count} shabd), recap skip")
         return None
 
