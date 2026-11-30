@@ -57,10 +57,11 @@ def get_youtube_service():
     return service
 
 
-def upload_short(service, video_info):
+def upload_short(service, video_info, is_short=True):
     """
     Ek video YouTube pe upload karo
-    
+    is_short=False: long-form video (jaise daily recap) - #Shorts tag nahi lagta.
+
     video_info: {
         "path": "video file path",
         "title": "video title",
@@ -83,10 +84,15 @@ def upload_short(service, video_info):
     
     # Description mein hashtags add karo
     hashtag_text = " ".join(hashtags) if hashtags else "#shorts #viral #hindi"
-    full_description = f"{description}\n\n{hashtag_text}\n\n#Shorts"
-    
+    if is_short:
+        full_description = f"{description}\n\n{hashtag_text}\n\n#Shorts"
+        extra_tags = ['shorts', 'viral', 'hindi', 'india']
+    else:
+        full_description = f"{description}\n\n{hashtag_text}"
+        extra_tags = ['news', 'hindi', 'india', 'daily news recap']
+
     # Tags list banao
-    tags = [tag.replace('#', '') for tag in hashtags] + ['shorts', 'viral', 'hindi', 'india']
+    tags = [tag.replace('#', '') for tag in hashtags] + extra_tags
     
     print(f"\n📤 Upload ho rahi hai: {title}")
     

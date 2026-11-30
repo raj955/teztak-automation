@@ -87,12 +87,12 @@ def run_news():
 
     fix_font_for_linux()
 
-    from trend_researcher import research_todays_viral_topics
+    from news_picker import pick_fresh_news_topics
     from script_generator import generate_multiple_scripts
     from auto_video_creator import create_auto_video
 
-    # Topics
-    topics = research_todays_viral_topics()
+    # Topics - sirf taaza, engaging breaking news (evergreen fallback nahi)
+    topics = pick_fresh_news_topics()
     if not topics:
         print("❌ Topics nahi mile")
         sys.exit(1)
@@ -124,16 +124,20 @@ def run_news():
 
 
 def upload(video_info):
-    """YouTube + Facebook + Instagram upload"""
+    """YouTube + Facebook + Instagram upload.
+    is_short=False (recap jaisi long video) par YouTube pe #Shorts nahi lagta
+    aur Instagram (Reels ~90 sec limit) skip hota hai."""
+    is_short = video_info.get("is_short", True)
 
     # YouTube
     try:
         from uploader import get_youtube_service, upload_short
         service = get_youtube_service()
         if service:
-            yt_id = upload_short(service, video_info)
+            yt_id = upload_short(service, video_info, is_short=is_short)
             if yt_id:
-                print(f"✅ YouTube: https://youtube.com/shorts/{yt_id}")
+                kind = "shorts" if is_short else "watch"
+                print(f"✅ YouTube: https://youtube.com/{kind}/{yt_id}")
     except Exception as e:
         print(f"⚠️ YouTube: {e}")
 
@@ -149,17 +153,48 @@ def upload(video_info):
     except Exception as e:
         print(f"⚠️ Facebook: {e}")
 
-    # Instagram
-    try:
-        from social_uploader import upload_to_instagram
-        upload_to_instagram(
-            video_info['path'],
-            video_info['title'],
-            video_info.get('description', ''),
-            video_info.get('hashtags', [])
-        )
-    except Exception as e:
-        print(f"⚠️ Instagram: {e}")
+    # Instagram (sirf short video)
+    if is_short:
+        try:
+            from social_uploader import upload_to_instagram
+            upload_to_instagram(
+                video_info['path'],
+                video_info['title'],
+                video_info.get('description', ''),
+                video_info.get('hashtags', [])
+            )
+        except Exception as e:
+            print(f"⚠️ Instagram: {e}")
+    else:
+        print("ℹ️ Instagram skip (long video)")
+
+
+def run_recap():
+    """Din ki 7 bade khabron ka recap video (long-form) - roz raat 8 PM IST"""
+    print("\n🗞️ GitHub Daily Recap Job")
+    fix_font_for_linux()
+
+    from daily_recap import build_recap
+    from auto_video_creator import create_auto_video
+
+    script = build_recap()
+    if not script:
+        print("❌ Recap script nahi bani")
+        sys.exit(1)
+
+    path = create_auto_video(script, video_index=3)
+    if not path:
+        print("❌ Recap video nahi bani")
+        sys.exit(1)
+
+    upload({
+        "path": path,
+        "title": script["title"],
+        "description": script.get("description", ""),
+        "hashtags": script.get("hashtags", []),
+        "is_short": False,
+    })
+    print("✅ Daily recap job complete!")
 
 
 def run_wisdom():
@@ -277,6 +312,8 @@ if __name__ == "__main__":
         run_viral()
     elif mode == "quotes":
         run_quotes()
+    elif mode == "recap":
+        run_recap()
     else:
         print(f"Unknown mode: {mode}")
         sys.exit(1)
