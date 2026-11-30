@@ -8,6 +8,7 @@ on:
     - cron: '30 7 * * *'   # 1:00 PM IST - News (lunch break)
     - cron: '0 11 * * *'   # 4:30 PM IST - Viral (after school/work)
     - cron: '30 13 * * *'  # 7:00 PM IST - News (prime time)
+    - cron: '30 14 * * *'  # 8:00 PM IST - Daily Recap (din ki 7 bade khabrein, long-form)
     - cron: '0 14 * * *'   # 7:30 PM IST - Wisdom/Osho
     - cron: '0 15 * * *'   # 8:30 PM IST - Shayari
     - cron: '30 15 * * *'  # 9:00 PM IST - Viral
@@ -15,12 +16,13 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'news / shayari / viral / wisdom / quotes'
+        description: 'news / recap / shayari / viral / wisdom / quotes'
         required: true
         default: 'news'
         type: choice
         options:
           - news
+          - recap
           - shayari
           - viral
           - wisdom
@@ -59,25 +61,23 @@ jobs:
       - name: Detect job type
         id: detect
         run: |
-          HOUR=$(TZ='Asia/Kolkata' date +%H)
-          MIN=$(TZ='Asia/Kolkata' date +%M)
+          # Scheduled runs: cron string se mode lo (clock time se nahi, kyunki
+          # GitHub cron kabhi 10-30 min late chalta hai aur clock galat slot de deta tha)
           if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
-            echo "mode=${{ github.event.inputs.mode }}" >> $GITHUB_OUTPUT
-          elif [ "$HOUR" -eq 19 ] && [ "$MIN" -ge 25 ]; then
-            echo "mode=wisdom" >> $GITHUB_OUTPUT
-          elif [ "$HOUR" -eq 20 ] && [ "$MIN" -lt 30 ]; then
-            echo "mode=wisdom" >> $GITHUB_OUTPUT
-          elif [ "$HOUR" -ge 20 ] && [ "$MIN" -ge 30 ]; then
-            echo "mode=shayari" >> $GITHUB_OUTPUT
-          elif [ "$HOUR" -eq 21 ]; then
-            echo "mode=viral" >> $GITHUB_OUTPUT
-          elif [ "$HOUR" -eq 16 ]; then
-            echo "mode=viral" >> $GITHUB_OUTPUT
-          elif [ "$HOUR" -eq 8 ]; then
-            echo "mode=quotes" >> $GITHUB_OUTPUT
+            MODE="${{ github.event.inputs.mode }}"
           else
-            echo "mode=news" >> $GITHUB_OUTPUT
+            case "${{ github.event.schedule }}" in
+              '30 1 * * *'|'30 7 * * *'|'30 13 * * *') MODE=news ;;
+              '30 2 * * *')                           MODE=quotes ;;
+              '0 11 * * *'|'30 15 * * *')             MODE=viral ;;
+              '30 14 * * *')                          MODE=recap ;;
+              '0 14 * * *')                           MODE=wisdom ;;
+              '0 15 * * *')                           MODE=shayari ;;
+              *)                                      MODE=news ;;
+            esac
           fi
+          echo "mode=$MODE" >> $GITHUB_OUTPUT
+          echo "Selected mode: $MODE"
           IST_TIME=$(TZ='Asia/Kolkata' date '+%H:%M')
           echo "IST time: $IST_TIME"
 
@@ -95,6 +95,23 @@ jobs:
         run: |
           for i in 1 2 3; do
             python github_runner.py news && break
+            echo "Retry $i... waiting 30s"
+            sleep 30
+          done
+
+      - name: Run Daily Recap (with retry)
+        if: steps.detect.outputs.mode == 'recap'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
+          FACEBOOK_PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
+          FACEBOOK_ACCESS_TOKEN: ${{ secrets.FACEBOOK_ACCESS_TOKEN }}
+          YOUTUBE_CLIENT_SECRETS: client_secrets.json
+        run: |
+          for i in 1 2 3; do
+            python github_runner.py recap && break
             echo "Retry $i... waiting 30s"
             sleep 30
           done
